@@ -12,7 +12,12 @@
 
 <!-- ghcr-tags:start -->
 
-首次发布验证通过后，工作流会在这里列出可用标签。
+| 镜像 | Tailscale 提交 |
+|---|---|
+| `ghcr.io/lamgc/tailscale-derper:latest` | [`9427c4b5d01e`](https://github.com/tailscale/tailscale/commit/9427c4b5d01e9f0374794cfa58dd3afd987f617a) |
+| `ghcr.io/lamgc/tailscale-derper:v1.106.5` | [`9427c4b5d01e`](https://github.com/tailscale/tailscale/commit/9427c4b5d01e9f0374794cfa58dd3afd987f617a) |
+| `ghcr.io/lamgc/tailscale-derper:main` | [`d901013859d2`](https://github.com/tailscale/tailscale/commit/d901013859d26af2d9c08e1e8622b35216499700) |
+| `ghcr.io/lamgc/tailscale-derper:main-20261214` | [`d901013859d2`](https://github.com/tailscale/tailscale/commit/d901013859d26af2d9c08e1e8622b35216499700) |
 
 <!-- ghcr-tags:end -->
 

@@ -12,7 +12,12 @@ Each container runs one `derper`. Client verification is enabled by default. A b
 
 <!-- ghcr-tags:start -->
 
-The workflow lists available tags here after verifying the first publication.
+| Image | Tailscale commit |
+|---|---|
+| `ghcr.io/lamgc/tailscale-derper:latest` | [`9427c4b5d01e`](https://github.com/tailscale/tailscale/commit/9427c4b5d01e9f0374794cfa58dd3afd987f617a) |
+| `ghcr.io/lamgc/tailscale-derper:v1.106.5` | [`9427c4b5d01e`](https://github.com/tailscale/tailscale/commit/9427c4b5d01e9f0374794cfa58dd3afd987f617a) |
+| `ghcr.io/lamgc/tailscale-derper:main` | [`d901013859d2`](https://github.com/tailscale/tailscale/commit/d901013859d26af2d9c08e1e8622b35216499700) |
+| `ghcr.io/lamgc/tailscale-derper:main-20261214` | [`d901013859d2`](https://github.com/tailscale/tailscale/commit/d901013859d26af2d9c08e1e8622b35216499700) |
 
 <!-- ghcr-tags:end -->
 
