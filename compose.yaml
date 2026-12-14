@@ -1,0 +1,24 @@
+services:
+  derper:
+    build: .
+    restart: unless-stopped
+    environment:
+      DERP_DOMAIN: ${DERP_DOMAIN:?Set DERP_DOMAIN}
+      DERP_ENABLE_VERIFY_CLIENTS: ${DERP_ENABLE_VERIFY_CLIENTS-true}
+      DERP_VERIFY_MODE: internal
+      TS_HOSTNAME: ${TS_HOSTNAME:-}
+      TS_LOGIN_SERVER: ${TS_LOGIN_SERVER:-}
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+    ports:
+      - "${PUBLISH_HTTP:-80}:80/tcp"
+      - "${PUBLISH_HTTPS:-443}:443/tcp"
+      - "${PUBLISH_STUN:-3478}:3478/udp"
+    volumes:
+      - derper:/var/lib/derper
+      - tailscale:/var/lib/tailscale
+      - certs:/certs
+
+volumes:
+  derper:
+  tailscale:
+  certs:

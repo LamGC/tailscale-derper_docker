@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!LICENSE
+!entrypoint.sh
+!tests/control.go

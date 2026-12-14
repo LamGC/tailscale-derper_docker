@@ -1,0 +1,13 @@
+# Merge only when reusing an existing, logged-in daemon.
+services:
+  derper:
+    environment:
+      DERP_VERIFY_MODE: external
+      DERP_TAILSCALED_SOCKET: /run/external/tailscaled.sock
+    volumes:
+      - type: bind
+        source: ${TS_SOCKET_DIR:-/var/run/tailscale}
+        target: /run/external
+        read_only: true
+        bind:
+          create_host_path: false

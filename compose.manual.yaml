@@ -1,0 +1,15 @@
+# Merge with compose.yaml for an existing certificate and no HTTP listener.
+services:
+  derper:
+    environment:
+      DERP_ENABLE_ACME: "false"
+    ports: !override
+      - "${PUBLISH_HTTPS:-443}:443/tcp"
+      - "${PUBLISH_STUN:-3478}:3478/udp"
+    volumes:
+      - type: bind
+        source: ${CERT_DIR:?Set CERT_DIR}
+        target: /certs
+        read_only: true
+        bind:
+          create_host_path: false

@@ -1,0 +1,11 @@
+# Use the existing TS_AUTHKEY_FILE option without putting the key in Docker's environment.
+services:
+  derper:
+    environment:
+      TS_AUTHKEY_FILE: /run/secrets/authkey
+    secrets:
+      - authkey
+
+secrets:
+  authkey:
+    file: ${TS_AUTHKEY_FILE:?Set TS_AUTHKEY_FILE to the host auth key file}

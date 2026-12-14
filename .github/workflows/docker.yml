@@ -1,0 +1,155 @@
+name: Test and build DERP
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+    paths-ignore: ['README.md', 'README.zh.md']
+  schedule:
+    - cron: '17 3 * * 0-4,6' # Stable release check (UTC)
+    - cron: '17 3 * * 5'     # Friday also checks upstream main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize main-branch checks through publication to avoid stale tag decisions.
+concurrency:
+  group: derper-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    outputs:
+      builds: ${{ steps.upstream.outputs.jobs || '[]' }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: shellcheck entrypoint.sh
+      - run: python3 -m unittest discover -s tests -v
+      - name: Validate Compose combinations
+        env:
+          DERP_DOMAIN: example.test
+          CERT_DIR: /tmp
+        run: |
+          docker compose config -q
+          docker compose -f compose.yaml -f compose.ghcr.yaml config --format json |
+            jq -e '.services.derper | .build == null and .image == "ghcr.io/lamgc/tailscale-derper:latest"'
+          docker compose -f compose.yaml -f compose.manual.yaml config -q
+          TS_AUTHKEY_FILE=/tmp/authkey docker compose -f compose.yaml -f compose.authkey.yaml config -q
+          docker compose -f compose.yaml -f compose.manual.yaml -f compose.external.yaml config -q
+      - uses: docker/login-action@v4
+        if: env.PUBLISH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: upstream
+        if: env.PUBLISH == 'true'
+        name: Compare upstream releases and commits with GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRIDAY: ${{ github.event.schedule == '17 3 * * 5' }}
+        run: python3 ci/release.py
+
+  test-local:
+    needs: plan
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 tests/integration.py
+      - run: docker build --platform linux/arm64 -t derper:test-arm64 .
+
+  publish:
+    needs: plan
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    name: Test and publish ${{ matrix.channel }} ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test the selected Tailscale version
+        env:
+          TAILSCALE_VERSION: ${{ matrix.version }}
+        run: python3 tests/integration.py
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        id: push
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: TAILSCALE_VERSION=${{ matrix.version }}
+          tags: ${{ matrix.tags }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          annotations: |
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.version=${{ matrix.version }}
+            index:org.opencontainers.image.revision=${{ matrix.sha }}
+            index:io.github.lamgc.tailscale-derper.snapshot=${{ matrix.snapshot }}
+      - name: Verify published tags and platforms
+        env:
+          TAGS: ${{ matrix.tags }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          REVISION: ${{ matrix.sha }}
+          VERSION: ${{ matrix.version }}
+          SNAPSHOT: ${{ matrix.snapshot }}
+        run: |
+          IFS=, read -ra tags <<< "$TAGS"
+          for tag in "${tags[@]}"; do
+            docker buildx imagetools inspect --raw "$tag" > "$RUNNER_TEMP/index.json"
+            echo "$DIGEST" | grep -Fx "sha256:$(sha256sum "$RUNNER_TEMP/index.json" | cut -d' ' -f1)"
+            jq -e '
+              .annotations["org.opencontainers.image.revision"] == env.REVISION and
+              .annotations["org.opencontainers.image.version"] == env.VERSION and
+              .annotations["io.github.lamgc.tailscale-derper.snapshot"] == env.SNAPSHOT and
+              ([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]
+            ' "$RUNNER_TEMP/index.json"
+            printf -- '- %s • %s\n' "$tag" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  docs:
+    needs: [plan, publish]
+    # Also reconcile on a quiet day if a previous documentation push failed.
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sync the image tags in both READMEs with GHCR
+        run: |
+          python3 -m ci.readme
+          git add -- README.md README.zh.md
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'docs: sync published GHCR tags'
+          git push origin HEAD:main

@@ -1,0 +1,5 @@
+# Use the published image instead of compiling from source.
+services:
+  derper:
+    build: !reset null
+    image: ghcr.io/lamgc/tailscale-derper:${DERP_IMAGE_TAG:-latest}

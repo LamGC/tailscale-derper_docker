@@ -1,0 +1,8 @@
+.env
+*.env
+certs/
+*.key
+*.crt
+*.pem
+*.state
+__pycache__/
