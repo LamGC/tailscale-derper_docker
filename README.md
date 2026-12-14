@@ -21,7 +21,7 @@ Each container runs one `derper`. Client verification is enabled by default. A b
 
 <!-- ghcr-tags:end -->
 
-For a private package, [sign in to GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) with `docker login ghcr.io` using an account with read access. The Tailscale device signs in separately.
+You can pull this package anonymously. For a private fork, [sign in to GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) with `docker login ghcr.io -u YOUR_GITHUB_USERNAME`. At the password prompt, paste a personal access token (classic) with `read:packages` from an account that can read the package. The Tailscale device signs in separately.
 
 ## Quick start
 
@@ -106,7 +106,7 @@ docker compose --env-file a.env -p derp-a -f compose.yaml -f compose.manual.yaml
 
 - Keep the same `--env-file`, `-p` and `-f` arguments for each project's lifecycle. Never share writable volumes across instances. Run `restart derper` after replacing manual certificates.
 - Avoid matching IP, port and protocol combinations with host processes or other containers. Use the actual public ports in the DERP map. Keep standard public ports available for ACME.
-- [Upstream deployment guidance](https://github.com/tailscale/tailscale/blob/v1.106.5/cmd/derper/README.md) recommends separate public IPs. Port mapping avoids local listener conflicts but does not guarantee client selection behavior for multiple nodes sharing an IP. Use separate regions for unmeshed nodes and avoid HTTP reverse proxies.
+- [Upstream deployment guidance](https://github.com/tailscale/tailscale/blob/main/cmd/derper/README.md) recommends separate public IPs. Port mapping avoids local listener conflicts but does not guarantee client selection behavior for multiple nodes sharing an IP. Use separate regions for unmeshed nodes and avoid HTTP reverse proxies.
 
 ## Unattended login
 
@@ -165,6 +165,25 @@ Compose uses `PUBLISH_HTTP`, `PUBLISH_HTTPS` and `PUBLISH_STUN` for host mapping
 
 Back up `/var/lib/derper` (relay private key), `/var/lib/tailscale` (login state) and `/certs` (ACME cache or manual certificates). Running `docker compose down -v` deletes project volumes. If either bundled service exits, the container exits so Docker can restart it. Health checks verify the local HTTPS listener and, when enabled, an identity lookup. Test public TLS and STUN reachability separately.
 
+## Upgrades and troubleshooting
+
+Record your current version and back up your volumes before updating. For the Compose quick start, use these commands.
+
+```bash
+docker compose -p derp-one exec derper derper -version
+docker compose -p derp-one ps
+docker compose -p derp-one logs --tail 50 derper
+```
+
+To switch versions, change `DERP_IMAGE_TAG` in `.env` and repeat `up -d --pull always` with the original project name and files. To roll back, select a previously tested fixed tag. For an exact build, record the digest and run `ghcr.io/lamgc/tailscale-derper@sha256:…`. Remove login links and identity details before sharing logs.
+
+| Symptom | What to check |
+|---|---|
+| Image pull returns `denied` or `403` | Check package access and sign in for private images. Repository and package visibility are separate settings |
+| Port already allocated | Check listeners on the host and in other containers. Bind a different host address or use manual certificates with alternate ports |
+| Container stays `unhealthy` | Check the logs for pending login or device approval. In external mode, run `tailscale whoami` on the host or container that owns the socket |
+| HTTPS probe succeeds but clients cannot relay | Check the DERP map hostname and public ports, peer visibility for the verifying node and the external `tailscaled` version. The probe only checks HTTPS reachability |
+
 ## Build and test
 
 Run `docker build -t tailscale-derper:local .` to compile all three programs using the Tailscale version pinned at the top of the [Dockerfile](Dockerfile). Pass `--build-arg TAILSCALE_VERSION=vX.Y.Z` to select a compatible release.
@@ -173,7 +192,7 @@ Run `python3 tests/integration.py` with local Linux Docker, Python 3 and OpenSSL
 
 ## Automatic publication with GitHub Actions
 
-The [workflow](.github/workflows/docker.yml) publishes to `ghcr.io/lamgc/tailscale-derper` with the built-in `GITHUB_TOKEN`. Pull requests and pushes to `dev` only build and test. After first publication, check the package visibility in GitHub. Set it to public to allow anonymous pulls.
+The [workflow](.github/workflows/docker.yml) publishes to `ghcr.io/lamgc/tailscale-derper` with the built-in `GITHUB_TOKEN`. Pull requests and pushes to `dev` only build and test. After first publication, check the package visibility in GitHub. For anonymous pulls, review [GitHub’s package visibility settings](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) before making the package public. This change is permanent.
 
 | Schedule (UTC) | Upstream source | Publication |
 |---|---|---|

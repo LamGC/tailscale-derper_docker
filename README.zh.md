@@ -21,7 +21,7 @@
 
 <!-- ghcr-tags:end -->
 
-若镜像包为私有，先按 [GHCR 登录说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) 使用有读取权限的 GitHub 账号执行 `docker login ghcr.io`。镜像仓库登录与容器内的 Tailscale 登录相互独立。
+本项目的镜像可匿名拉取。若使用私有镜像包，先按 [GHCR 登录说明](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) 执行 `docker login ghcr.io -u 你的GitHub用户名`，在密码提示处粘贴具有 `read:packages` 权限的个人访问令牌（classic）。该账号需要有镜像包读取权限。镜像仓库登录与容器内的 Tailscale 登录相互独立。
 
 ## 快速部署
 
@@ -106,7 +106,7 @@ docker compose --env-file a.env -p derp-a -f compose.yaml -f compose.manual.yaml
 
 - 每个项目使用不同的 `-p`，不要共享可写卷。日常操作继续使用相同的 `--env-file`、`-p` 和 `-f` 参数。手动证书更新后执行 `restart derper`。
 - 宿主机进程及其他容器必须避开相同的 IP、端口和协议组合。DERP 配置使用客户端实际访问的公网端口。ACME 模式应保持公网标准端口可达。
-- [上游部署说明](https://github.com/tailscale/tailscale/blob/v1.106.5/cmd/derper/README.md) 建议每个 DERP 使用独立公网 IP。端口隔离能解决本机监听冲突，不能保证多个同 IP 节点在同一 Tailnet 的选路效果。未配置 mesh 的节点请分配不同区域，避免使用普通 HTTP 反向代理。
+- [上游部署说明](https://github.com/tailscale/tailscale/blob/main/cmd/derper/README.md) 建议每个 DERP 使用独立公网 IP。端口隔离能解决本机监听冲突，不能保证多个同 IP 节点在同一 Tailnet 的选路效果。未配置 mesh 的节点请分配不同区域，避免使用普通 HTTP 反向代理。
 
 ## 无人值守登录
 
@@ -165,6 +165,25 @@ Compose 的 `PUBLISH_HTTP`、`PUBLISH_HTTPS`、`PUBLISH_STUN` 控制宿主机映
 
 备份 `/var/lib/derper`（中继私钥）、`/var/lib/tailscale`（独立会话）和 `/certs`（ACME 缓存或手动证书）。`docker compose down -v` 会删除项目的命名卷。内置守护进程或中继退出时，容器会退出，由 Docker 重启。健康检查覆盖本地 HTTPS 监听和启用验证时的身份查询，公网 TLS 和 STUN 可达性需单独验证。
 
+## 升级和排查问题
+
+更新镜像前，记录当前版本，备份数据卷。以下命令适用于上面的 Compose 快速部署。
+
+```bash
+docker compose -p derp-one exec derper derper -version
+docker compose -p derp-one ps
+docker compose -p derp-one logs --tail 50 derper
+```
+
+要切换版本，在 `.env` 里修改 `DERP_IMAGE_TAG`，然后用原项目名重新执行 `up -d --pull always`。要回退，请选用此前验证过的固定标签。若需精确复用某次构建，请记录镜像摘要，使用 `ghcr.io/lamgc/tailscale-derper@sha256:…` 运行。分享日志前请去掉登录链接和身份信息。
+
+| 现象 | 检查方法 |
+|---|---|
+| 拉取时提示 `denied` 或 `403` | 确认账号能访问 GHCR 镜像包。私有包需要登录，公开代码仓库与镜像包的可见性分别设置 |
+| 端口已被占用 | 检查宿主机和其他容器的监听端口，必要时更换绑定 IP，或使用手动证书和另一组端口 |
+| 容器一直显示 `unhealthy` | 查看日志，完成登录和设备审批。外部模式下在 socket 所属的宿主机或容器中执行 `tailscale whoami` |
+| HTTPS 探测成功但客户端无法中继 | 检查 DERP 配置中的域名和公网端口、验证节点可见的客户端以及外部 `tailscaled` 版本。探测成功只代表 HTTPS 可达 |
+
 ## 构建和测试
 
 从源码运行 `docker build -t tailscale-derper:local .` 时，三个程序均使用 [Dockerfile](Dockerfile) 开头指定的 Tailscale 版本。可用 `--build-arg TAILSCALE_VERSION=vX.Y.Z` 指定兼容的版本。
@@ -173,7 +192,7 @@ Compose 的 `PUBLISH_HTTP`、`PUBLISH_HTTPS`、`PUBLISH_STUN` 控制宿主机映
 
 ## GitHub Actions 自动发布
 
-[发布工作流](.github/workflows/docker.yml) 使用 GitHub 自动提供的 `GITHUB_TOKEN` 发布到 `ghcr.io/lamgc/tailscale-derper`。PR 和 `dev` 分支只运行测试和构建。首次发布后，请在包设置中确认可见性。需要匿名拉取时，将包设为公开。
+[发布工作流](.github/workflows/docker.yml) 使用 GitHub 自动提供的 `GITHUB_TOKEN` 发布到 `ghcr.io/lamgc/tailscale-derper`。PR 和 `dev` 分支只运行测试和构建。首次发布后，请在包设置中确认可见性。若需要匿名拉取，请先阅读 [GitHub 的可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。镜像包一旦公开便无法改回私有。
 
 | 时间（UTC） | 上游来源 | 发布规则 |
 |---|---|---|
