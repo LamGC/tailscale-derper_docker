@@ -14,10 +14,10 @@ Each container runs one `derper`. Client verification is enabled by default. A b
 
 | Image | Tailscale commit |
 |---|---|
-| `ghcr.io/lamgc/tailscale-derper:latest` | [`bd219a182480`](https://github.com/tailscale/tailscale/commit/bd219a1824803eebe7d61aa7454d94c684f2d22d) |
-| `ghcr.io/lamgc/tailscale-derper:v1.106.6` | [`bd219a182480`](https://github.com/tailscale/tailscale/commit/bd219a1824803eebe7d61aa7454d94c684f2d22d) |
-| `ghcr.io/lamgc/tailscale-derper:main` | [`60bedf42fb5c`](https://github.com/tailscale/tailscale/commit/60bedf42fb5c6fe13639944422bd0d3104e6b7f4) |
-| `ghcr.io/lamgc/tailscale-derper:main-20261215` | [`60bedf42fb5c`](https://github.com/tailscale/tailscale/commit/60bedf42fb5c6fe13639944422bd0d3104e6b7f4) |
+| `ghcr.io/lamgc/tailscale-derper:latest` | [`d2641f8fb862`](https://github.com/tailscale/tailscale/commit/d2641f8fb86254fe12d145ff57e6846603ef0257) |
+| `ghcr.io/lamgc/tailscale-derper:v1.106.7` | [`d2641f8fb862`](https://github.com/tailscale/tailscale/commit/d2641f8fb86254fe12d145ff57e6846603ef0257) |
+| `ghcr.io/lamgc/tailscale-derper:main` | [`6f3a7a0da922`](https://github.com/tailscale/tailscale/commit/6f3a7a0da92249fbf42880a18bb4649567fda9cb) |
+| `ghcr.io/lamgc/tailscale-derper:main-20261219` | [`6f3a7a0da922`](https://github.com/tailscale/tailscale/commit/6f3a7a0da92249fbf42880a18bb4649567fda9cb) |
 
 <!-- ghcr-tags:end -->
 
