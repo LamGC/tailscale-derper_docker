@@ -16,8 +16,8 @@
 |---|---|
 | `ghcr.io/lamgc/tailscale-derper:latest` | [`d2641f8fb862`](https://github.com/tailscale/tailscale/commit/d2641f8fb86254fe12d145ff57e6846603ef0257) |
 | `ghcr.io/lamgc/tailscale-derper:v1.106.7` | [`d2641f8fb862`](https://github.com/tailscale/tailscale/commit/d2641f8fb86254fe12d145ff57e6846603ef0257) |
-| `ghcr.io/lamgc/tailscale-derper:main` | [`6f3a7a0da922`](https://github.com/tailscale/tailscale/commit/6f3a7a0da92249fbf42880a18bb4649567fda9cb) |
-| `ghcr.io/lamgc/tailscale-derper:main-20261219` | [`6f3a7a0da922`](https://github.com/tailscale/tailscale/commit/6f3a7a0da92249fbf42880a18bb4649567fda9cb) |
+| `ghcr.io/lamgc/tailscale-derper:main` | [`71dd0c84df5f`](https://github.com/tailscale/tailscale/commit/71dd0c84df5ff1b85cbe07bf5bdcef1a51b48238) |
+| `ghcr.io/lamgc/tailscale-derper:main-20261225` | [`71dd0c84df5f`](https://github.com/tailscale/tailscale/commit/71dd0c84df5ff1b85cbe07bf5bdcef1a51b48238) |
 
 <!-- ghcr-tags:end -->
 
