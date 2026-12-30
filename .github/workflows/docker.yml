@@ -8,6 +8,12 @@ on:
     - cron: '17 3 * * 0-4,6' # Stable release check (UTC)
     - cron: '17 3 * * 5'     # Friday also checks upstream main
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel to check
+        type: choice
+        options: [both, stable, main]
+        default: both
 
 permissions:
   contents: read
@@ -18,15 +24,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  plan:
+  validate:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    env:
-      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-    outputs:
-      builds: ${{ steps.upstream.outputs.jobs || '[]' }}
     steps:
       - uses: actions/checkout@v6
       - run: shellcheck entrypoint.sh
@@ -42,22 +41,72 @@ jobs:
           docker compose -f compose.yaml -f compose.manual.yaml config -q
           TS_AUTHKEY_FILE=/tmp/authkey docker compose -f compose.yaml -f compose.authkey.yaml config -q
           docker compose -f compose.yaml -f compose.manual.yaml -f compose.external.yaml config -q
+
+  stable-state:
+    needs: validate
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      inputs.channel != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      state: ${{ steps.upstream.outputs.state }}
+      check-main: ${{ steps.upstream.outputs.check-main }}
+    steps:
+      - uses: actions/checkout@v6
       - uses: docker/login-action@v4
-        if: env.PUBLISH == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: upstream
-        if: env.PUBLISH == 'true'
-        name: Compare upstream releases and commits with GHCR
         env:
           GH_TOKEN: ${{ github.token }}
-          FRIDAY: ${{ github.event.schedule == '17 3 * * 5' }}
-        run: python3 ci/release.py
+        run: python3 ci/release.py stable-state
+
+  plan-stable:
+    needs: stable-state
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.upstream.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: upstream
+        env:
+          STABLE_STATE: ${{ needs.stable-state.outputs.state }}
+        run: python3 ci/release.py stable
+
+  plan-main:
+    needs: [validate, stable-state]
+    # Use the pre-publication stable state, not the outcome of its build.
+    if: >-
+      !cancelled() && needs.validate.result == 'success' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      inputs.channel != 'stable' &&
+      (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 3 * * 5' ||
+       needs.stable-state.outputs.check-main == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      builds: ${{ steps.upstream.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/release.py main
 
   test-local:
-    needs: plan
+    needs: validate
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -66,73 +115,36 @@ jobs:
       - run: python3 tests/integration.py
       - run: docker build --platform linux/arm64 -t derper:test-arm64 .
 
-  publish:
-    needs: plan
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.outputs.builds != '[]'
-    runs-on: ubuntu-latest
+  publish-stable:
+    needs: plan-stable
+    if: needs.plan-stable.outputs.builds != '[]'
+    uses: ./.github/workflows/publish-image.yml
     permissions:
       contents: read
       packages: write
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.builds) }}
-    name: Test and publish ${{ matrix.channel }} ${{ matrix.version }}
-    steps:
-      - uses: actions/checkout@v6
-      - name: Test the selected Tailscale version
-        env:
-          TAILSCALE_VERSION: ${{ matrix.version }}
-        run: python3 tests/integration.py
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v7
-        id: push
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          build-args: TAILSCALE_VERSION=${{ matrix.version }}
-          tags: ${{ matrix.tags }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          annotations: |
-            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            index:org.opencontainers.image.version=${{ matrix.version }}
-            index:org.opencontainers.image.revision=${{ matrix.sha }}
-            index:io.github.lamgc.tailscale-derper.snapshot=${{ matrix.snapshot }}
-      - name: Verify published tags and platforms
-        env:
-          TAGS: ${{ matrix.tags }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-          REVISION: ${{ matrix.sha }}
-          VERSION: ${{ matrix.version }}
-          SNAPSHOT: ${{ matrix.snapshot }}
-        run: |
-          IFS=, read -ra tags <<< "$TAGS"
-          for tag in "${tags[@]}"; do
-            docker buildx imagetools inspect --raw "$tag" > "$RUNNER_TEMP/index.json"
-            echo "$DIGEST" | grep -Fx "sha256:$(sha256sum "$RUNNER_TEMP/index.json" | cut -d' ' -f1)"
-            jq -e '
-              .annotations["org.opencontainers.image.revision"] == env.REVISION and
-              .annotations["org.opencontainers.image.version"] == env.VERSION and
-              .annotations["io.github.lamgc.tailscale-derper.snapshot"] == env.SNAPSHOT and
-              ([.manifests[].platform | select(.os=="linux") | .architecture] | sort) == ["amd64","arm64"]
-            ' "$RUNNER_TEMP/index.json"
-            printf -- '- %s • %s\n' "$tag" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
-          done
+    with:
+      builds: ${{ needs.plan-stable.outputs.builds }}
+
+  publish-main:
+    needs: plan-main
+    if: needs.plan-main.outputs.builds != '[]'
+    uses: ./.github/workflows/publish-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      builds: ${{ needs.plan-main.outputs.builds }}
 
   docs:
-    needs: [plan, publish]
+    needs: [validate, plan-stable, plan-main, publish-stable, publish-main]
     # Also reconcile on a quiet day if a previous documentation push failed.
     if: >-
       !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.plan.result == 'success' && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
+      needs.validate.result == 'success' &&
+      (needs.publish-stable.result == 'success' || needs.publish-main.result == 'success' ||
+       (inputs.channel != 'main' && needs.publish-stable.result == 'skipped' && needs.publish-main.result == 'skipped' &&
+        (needs.plan-stable.result == 'success' || needs.plan-main.result == 'success'))) &&
+      needs.publish-stable.result != 'failure' && needs.publish-main.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       contents: write
